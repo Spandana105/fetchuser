@@ -1,0 +1,174 @@
+<!--
+File: fetch-users.html
+Single-file solution for "Fetch and Display Data from a Public API".
+Save as fetch-users.html and open in VS Code (instructions are in the file header comments).
+-->
+
+<!doctype html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Fetch Users — JSONPlaceholder (Single file)</title>
+<style>
+  :root{--bg:#f6f8fb;--card:#fff;--accent:#2563eb;--muted:#6b7280;--danger:#b91c1c}
+  *{box-sizing:border-box}
+  body{font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; margin:0; background:var(--bg); color:#0f172a; padding:28px;}
+  .container{max-width:980px;margin:0 auto;}
+  .header{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px;}
+  h1{font-size:20px;margin:0;}
+  .controls{display:flex;gap:8px;align-items:center;}
+  button{background:var(--accent);color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600;}
+  button[aria-busy="true"]{opacity:0.8;pointer-events:none}
+  .ghost-btn{background:transparent;color:var(--accent);border:1px solid rgba(37,99,235,0.12);padding:8px 10px;border-radius:8px;font-weight:600}
+  #status{margin-bottom:16px;min-height:36px;display:flex;align-items:center;gap:8px}
+  .spinner{width:20px;height:20px;border-radius:50%;border:3px solid rgba(0,0,0,0.08);border-left-color:var(--accent);animation:spin 1s linear infinite;display:inline-block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .user-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+  .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 6px 16px rgba(12,18,26,0.06);border:1px solid rgba(12,18,26,0.04)}
+  .name{font-weight:700;margin-bottom:6px}
+  .meta{color:var(--muted);font-size:13px;margin-bottom:8px}
+  .address{font-size:13px;color:#374151;margin-bottom:8px}
+  .company{font-size:13px;color:#065f46;font-weight:600}
+  .error{background:#fff4f4;border-left:4px solid var(--danger);padding:10px;border-radius:8px;color:#7f1d1d}
+  .note{font-size:13px;color:var(--muted);margin-top:12px}
+  details{margin-top:18px;padding:12px;background:#fff;border-radius:10px;border:1px solid rgba(2,6,23,0.04)}
+  pre{background:#0b1220;color:#d1d5db;padding:12px;border-radius:8px;overflow:auto;font-size:13px}
+  footer{margin-top:18px;color:var(--muted);font-size:13px}
+  .kbd{background:#111827;color:#fff;padding:2px 6px;border-radius:6px;font-size:12px;}
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>Fetch Users — JSONPlaceholder</h1>
+        <div class="note">Demonstration of Fetch API, async/await, JSON parsing and error handling.</div>
+      </div>
+      <div class="controls" role="group" aria-label="controls">
+        <button id="reloadBtn" title="Fetch users again">Reload users</button>
+        <button id="viewJSON" class="ghost-btn" title="View raw JSON">View raw JSON</button>
+      </div>
+    </div>
+
+```
+<div id="status" aria-live="polite"></div>
+
+<div id="users" class="user-grid" aria-live="polite"></div>
+
+<details>
+  <summary><strong>Interview Q&A (short answers)</strong></summary>
+  <ol>
+    <li><strong>What is Fetch API?</strong> A modern browser API to make network requests returning Promises. (See MDN)</li>
+    <li><strong>How do promises work?</strong> A Promise represents an async op that may fulfill or reject; use .then/.catch or async/await.</li>
+    <li><strong>Synchronous vs Asynchronous?</strong> Synchronous runs in sequence and blocks; asynchronous doesn't block and uses callbacks/promises.</li>
+    <li><strong>How to handle errors in Fetch?</strong> Check response.ok and use try/catch for network errors—fetch only rejects on network/CORS errors.</li>
+    <li><strong>What is JSON?</strong> JavaScript Object Notation — text format for structured data; use response.json() to parse.</li>
+    <li><strong>What is CORS?</strong> Cross-Origin Resource Sharing, a browser security mechanism controlling cross-origin requests.</li>
+    <li><strong>How to parse JSON?</strong> Use response.json() which returns a Promise resolving to a JS object.</li>
+    <li><strong>Explain async/await.</strong> Syntax sugar for Promises: `await` pauses an async function until a Promise resolves; use try/catch.</li>
+    <li><strong>What are HTTP status codes?</strong> Codes that indicate request outcome (200 OK, 404 Not Found, 500 Server Error, etc.).</li>
+    <li><strong>What is REST API?</strong> Architectural style for networked applications using stateless requests and standard HTTP methods.</li>
+  </ol>
+  <div class="note">Tip: In an interview, show the code flow: request → response check → parse → render → error handling.</div>
+</details>
+
+<footer>
+  <div class="note">Test tips: use Live Server or a local static server to avoid local-file restrictions. To test network errors, disable your network and click "Reload users".</div>
+</footer>
+```
+
+  </div>
+
+<script>
+/* Core single-file script */
+const API_URL = 'https://jsonplaceholder.typicode.com/users';
+
+const usersEl = document.getElementById('users');
+const statusEl = document.getElementById('status');
+const reloadBtn = document.getElementById('reloadBtn');
+const viewJSON = document.getElementById('viewJSON');
+
+let lastJSON = null;
+
+function setStatus(type, message) {
+  if (type === 'loading') {
+    statusEl.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Loading users…</span>';
+    reloadBtn.setAttribute('aria-busy', 'true');
+  } else if (type === 'error') {
+    statusEl.innerHTML = `<div class="error" role="alert"><strong>Error:</strong> ${escapeHtml(message)}</div>`;
+    reloadBtn.removeAttribute('aria-busy');
+  } else if (type === 'success') {
+    statusEl.innerHTML = `<div style="color:#064e3b">✔ ${escapeHtml(message || 'Users loaded')}</div>`;
+    reloadBtn.removeAttribute('aria-busy');
+  } else {
+    statusEl.textContent = '';
+    reloadBtn.removeAttribute('aria-busy');
+  }
+}
+
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); }
+
+function renderUsers(users) {
+  lastJSON = users;
+  if (!Array.isArray(users) || users.length === 0) {
+    usersEl.innerHTML = '<div class="note">No users found.</div>';
+    return;
+  }
+  usersEl.innerHTML = users.map(u => {
+    const addr = u.address && u.address.street ? `${u.address.suite}, ${u.address.street}, ${u.address.city} — ${u.address.zipcode}` : 'Address unavailable';
+    return `
+      <article class="card" role="article" aria-label="User ${escapeHtml(u.name)}">
+        <div class="name">${escapeHtml(u.name)}</div>
+        <div class="meta">${escapeHtml(u.email)} · ${escapeHtml(u.phone)}</div>
+        <div class="address">${escapeHtml(addr)}</div>
+        <div class="company">${escapeHtml(u.company && u.company.name ? u.company.name : '')}</div>
+      </article>
+    `;
+  }).join('');
+}
+
+function handleError(err) {
+  console.error('Fetch error:', err);
+  const msg = (err && err.message) ? err.message : String(err);
+  setStatus('error', msg);
+  usersEl.innerHTML = '';
+}
+
+async function fetchUsers() {
+  try {
+    setStatus('loading');
+    // Use `no-store` to always fetch fresh data during development
+    const res = await fetch(API_URL, { cache: 'no-store' });
+    // fetch() will only reject on network errors or CORS failures — 4xx/5xx won't reject
+    if (!res.ok) {
+      // Create an explanatory error that includes status
+      throw new Error(`Request failed with status ${res.status} (${res.statusText})`);
+    }
+    const data = await res.json();
+    renderUsers(data);
+    setStatus('success', `${data.length} users loaded`);
+  } catch (err) {
+    handleError(err);
+  }
+}
+
+reloadBtn.addEventListener('click', fetchUsers);
+
+viewJSON.addEventListener('click', () => {
+  if (!lastJSON) {
+    alert('No JSON loaded yet — click Reload users first.');
+    return;
+  }
+  const w = window.open('', '_blank', 'noopener');
+  w.document.write('<pre>' + escapeHtml(JSON.stringify(lastJSON, null, 2)) + '</pre>');
+
+w.document.title = 'Raw JSON — users';
+});
+
+// Fetch on load
+window.addEventListener('load', fetchUsers); </script>
+
+</body>
+</html>
